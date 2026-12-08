@@ -215,17 +215,32 @@
             else alert('❌ Ошибка удаления');
         }
 
-        // Редактирование
+                // Редактирование
         function editProject(id) {
-            const p = projectsData.find(item => item.id === id);
-            if (!p) return alert("Проект не найден");
+            // Принудительно приводим ID к строке для верного поиска
+            const stringId = String(id); 
+            console.log("Ищем проект с ID:", stringId);
+            console.log("Доступные проекты:", projectsData);
+
+            const p = projectsData.find(item => String(item.id) === stringId);
+            
+            if (!p) {
+                alert("Проект не найден в локальном списке. Возможно, данные не загрузились.");
+                return;
+            }
 
             document.getElementById('formTitle').innerText = 'Редактировать проект';
             document.getElementById('editId').value = p.id;
             document.getElementById('title').value = p.title || '';
             document.getElementById('tag').value = p.tag || '';
             document.getElementById('description').value = p.description || '';
-            document.getElementById('descPreview').innerHTML = DOMPurify.sanitize(p.description || '');
+            
+            if (window.DOMPurify) {
+                document.getElementById('descPreview').innerHTML = DOMPurify.sanitize(p.description || '');
+            } else {
+                document.getElementById('descPreview').innerHTML = p.description || '';
+            }
+            
             document.getElementById('features').value = (p.features || []).join(', ');
             document.getElementById('details').value = (p.details || []).join('\n');
             document.getElementById('linkUrl').value = p.link_url || '';
@@ -242,7 +257,7 @@
             document.getElementById('cancelBtn').classList.remove('hidden');
             document.getElementById('addForm').scrollIntoView({ behavior: 'smooth' });
         }
-
+        
         // Отмена редактирования
         document.getElementById('cancelBtn').onclick = () => {
             document.getElementById('addForm').reset();
