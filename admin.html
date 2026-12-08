@@ -254,7 +254,7 @@
             document.getElementById('imagePreview').style.display = 'none';
         };
 
-        // Сохранение через Edge Function
+                // Сохранение (Картинка через Edge Function, данные — напрямую в БД)
         document.getElementById('addForm').onsubmit = async (e) => {
             e.preventDefault();
             const btn = document.getElementById('saveBtn');
@@ -265,6 +265,7 @@
             btn.textContent = 'Сохранение...';
             msg.className = 'msg'; msg.style.display = 'none';
 
+            // Получаем сессию (нужна для Edge Function)
             const session = (await db.auth.getSession()).data.session;
             if (!session) return alert('Сессия истекла, войдите заново');
 
@@ -282,7 +283,7 @@
             let imageUrl = null;
 
             try {
-                // 1. Загрузка картинки (если выбрана)
+                // 1. Загрузка картинки (через живую Edge Function)
                 const fileInput = document.getElementById('imageFile');
                 if (fileInput.files.length > 0) {
                     const file = fileInput.files[0];
@@ -295,7 +296,6 @@
 
                     const fileName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.]/g, '_')}`;
                     
-                    // Предполагаем, что функция upload-to-github тоже защищена или мы её обновим позже
                     const response = await fetch(`${SUPABASE_URL}/functions/v1/upload-to-github`, {
                         method: 'POST',
                         headers: {
@@ -316,7 +316,7 @@
                     imageUrl = result.url;
                 }
 
-                // 2. Сохранение данных через Edge Function
+                // 2. Сохранение данных НАПРЯМУЮ В БАЗУ
                 const projectData = {
                     title: title, 
                     tag: tag || null, 
@@ -328,21 +328,16 @@
                 };
                 if (imageUrl) projectData.image_url = imageUrl;
 
-                const action = editId ? 'update' : 'create';
-                if (editId) projectData.id = editId;
-
-                const res = await fetch(`${SUPABASE_URL}/functions/v1/portfolio-admin`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${session.access_token}`,
-                        'apikey': SUPABASE_PUBLISHABLE_KEY
-                    },
-                    body: JSON.stringify({ action, payload: projectData })
-                });
-
-                const resData = await res.json();
-                if (!res.ok) throw new Error(resData.error || 'Ошибка сохранения');
+                if (editId) {
+                    // Обновление
+                    projectData.id = editId;
+                    const { error } = await db.from('portfolio').update(projectData).eq('id', editId);
+                    if (error) throw error;
+                } else {
+                    // Создание
+                    const { error } = await db.from('portfolio').insert([projectData]);
+                    if (error) throw error;
+                }
 
                 msg.textContent = editId ? '✅ Проект обновлен!' : '✅ Проект опубликован!';
                 msg.className = 'msg ok';
@@ -363,7 +358,6 @@
                 msg.className = 'msg error';
             } finally {
                 btn.disabled = false;
-                // Если это было обновление, вернем текст "Обновить"
                 if (editId) btn.textContent = '💾 Обновить';
             }
         };
